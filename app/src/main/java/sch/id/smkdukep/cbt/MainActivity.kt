@@ -22,7 +22,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var swipeRefreshLayout: SwipeRefreshLayout
 
-    // 🔥 URL SIAKAD YANG BENAR (tanpa /siakad/login)
     private val siakadUrl = "https://smkdukep.sch.id"
     private val allowedDomain = "smkdukep.sch.id"
 
@@ -39,7 +38,6 @@ class MainActivity : AppCompatActivity() {
         setupWebView()
         setupSwipeRefresh()
 
-        // 🔥 Cek internet
         if (isNetworkAvailable()) {
             isOfflineMode = false
             webView.loadUrl(siakadUrl)
@@ -49,9 +47,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * 🔥 CEK KONEKSI INTERNET - LEBIH AKURAT
-     */
     private fun isNetworkAvailable(): Boolean {
         try {
             val connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -70,17 +65,23 @@ class MainActivity : AppCompatActivity() {
                 return networkInfo != null && networkInfo.isConnected && networkInfo.isAvailable
             }
         } catch (e: Exception) {
-            // 🔥 Jika error, asumsikan internet tersedia (agar tidak selalu offline)
             return true
         }
     }
 
-    /**
-     * 🔥 SETUP PULL TO REFRESH
-     */
     private fun setupSwipeRefresh() {
+        swipeRefreshLayout.setDistanceToTriggerSync(200)
+        swipeRefreshLayout.setColorSchemeResources(
+            android.R.color.holo_blue_bright,
+            android.R.color.holo_green_light,
+            android.R.color.holo_orange_light,
+            android.R.color.holo_red_light
+        )
+        swipeRefreshLayout.setProgressBackgroundColorSchemeColor(
+            android.graphics.Color.argb(200, 255, 255, 255)
+        )
+        
         swipeRefreshLayout.setOnRefreshListener {
-            // Cek internet saat refresh
             if (isNetworkAvailable()) {
                 isOfflineMode = false
                 webView.reload()
@@ -91,17 +92,8 @@ class MainActivity : AppCompatActivity() {
             }
             swipeRefreshLayout.isRefreshing = false
         }
-        swipeRefreshLayout.setColorSchemeResources(
-            android.R.color.holo_blue_bright,
-            android.R.color.holo_green_light,
-            android.R.color.holo_orange_light,
-            android.R.color.holo_red_light
-        )
     }
 
-    /**
-     * 🔥 TAMPILKAN HALAMAN OFFLINE
-     */
     private fun showNoInternetPage() {
         isOfflineMode = true
         val noInternetHtml = """
@@ -156,9 +148,6 @@ class MainActivity : AppCompatActivity() {
         webView.loadDataWithBaseURL(null, noInternetHtml, "text/html", "UTF-8", null)
     }
 
-    /**
-     * 🔥 SETUP WEBVIEW - MODE BEBAS
-     */
     private fun setupWebView() {
         webView.settings.apply {
             javaScriptEnabled = true
@@ -171,6 +160,7 @@ class MainActivity : AppCompatActivity() {
             setSupportZoom(true)
             builtInZoomControls = true
             displayZoomControls = false
+            textZoom = 90
         }
 
         webView.webViewClient = object : WebViewClient() {
@@ -178,13 +168,22 @@ class MainActivity : AppCompatActivity() {
             override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
                 if (url == null) return false
                 
-                // 🔥 Jika tidak ada internet, tampilkan offline
+                // 🔥 CEK APAKAH URL LOGOUT - LANGSUNG KELUAR APLIKASI
+                if (url.contains("logout")) {
+                    // Bersihkan cookie dan cache
+                    CookieManager.getInstance().removeAllCookies(null)
+                    webView.clearHistory()
+                    webView.clearCache(true)
+                    // Langsung keluar aplikasi tanpa konfirmasi
+                    finishAffinity()
+                    return true
+                }
+                
                 if (!isNetworkAvailable()) {
                     showNoInternetPage()
                     return true
                 }
                 
-                // 🔒 hanya domain sekolah
                 if (!url.contains(allowedDomain)) {
                     Toast.makeText(this@MainActivity, "Akses ke domain lain tidak diizinkan", Toast.LENGTH_SHORT).show()
                     return true
@@ -198,7 +197,6 @@ class MainActivity : AppCompatActivity() {
                 super.onPageFinished(view, url)
                 swipeRefreshLayout.isRefreshing = false
                 
-                // 🔥 Jika offline mode dan berhasil load, matikan offline mode
                 if (isOfflineMode && isNetworkAvailable()) {
                     isOfflineMode = false
                 }
@@ -211,31 +209,23 @@ class MainActivity : AppCompatActivity() {
                 failingUrl: String?
             ) {
                 super.onReceivedError(view, errorCode, description, failingUrl)
-                // 🔥 Hanya tampilkan offline jika benar-benar tidak ada koneksi
                 if (!isNetworkAvailable()) {
                     showNoInternetPage()
                 } else {
-                    // 🔥 Jika ada internet tapi error, tampilkan pesan error
-                    Toast.makeText(this@MainActivity, "⚠️ Gagal memuat halaman: $description", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, "⚠️ Gagal memuat halaman", Toast.LENGTH_SHORT).show()
                 }
             }
         }
     }
 
-    /**
-     * 🔥 TOMBOL BACK - NAVIGASI WEBVIEW
-     */
     override fun onBackPressed() {
         if (webView.canGoBack()) {
             webView.goBack()
-        } else {
-            showExitConfirmation()
+            return
         }
+        showExitConfirmation()
     }
 
-    /**
-     * 🔥 KONFIRMASI KELUAR
-     */
     private fun showExitConfirmation() {
         AlertDialog.Builder(this)
             .setTitle("Konfirmasi Keluar")
@@ -248,13 +238,9 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    /**
-     * 🔥 CEK KONEKSI SAAT RESUME
-     */
     override fun onResume() {
         super.onResume()
         
-        // 🔥 Jika internet tersedia dan sedang offline, reload
         if (isNetworkAvailable() && isOfflineMode) {
             isOfflineMode = false
             webView.loadUrl(siakadUrl)
