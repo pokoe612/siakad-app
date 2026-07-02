@@ -1,4 +1,4 @@
-package sch.id.smkdukep.siakad  // 🔥 GANTI PACKAGE NAME
+package sch.id.smkdukep.siakad
 
 import android.app.AlertDialog
 import android.content.Context
@@ -14,49 +14,83 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
-import android.view.Menu
-import android.view.MenuItem
 import androidx.appcompat.app.AppCompatActivity
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout  // 🔥 Tambahkan dependency
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
-    private lateinit var swipeRefreshLayout: SwipeRefreshLayout  // 🔥 Untuk pull to refresh
+    private lateinit var swipeRefreshLayout: SwipeRefreshLayout
 
-    private val siakadUrl = "https://smkdukep.sch.id"  // 🔥 GANTI URL SIAKAD
+    // 🔥 URL SIAKAD YANG BENAR (tanpa /siakad/login)
+    private val siakadUrl = "https://smkdukep.sch.id"
     private val allowedDomain = "smkdukep.sch.id"
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var isOfflineMode = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
         webView = findViewById(R.id.webView)
-        swipeRefreshLayout = findViewById(R.id.swipeRefreshLayout)  // 🔥 Tambahkan di layout
+        swipeRefreshLayout = findViewById(R.id.swipeRefreshLayout)
 
         setupWebView()
-        setupSwipeRefresh()  // 🔥 Setup pull to refresh
+        setupSwipeRefresh()
 
-        // 🔥 CEK INTERNET
+        // 🔥 Cek internet
         if (isNetworkAvailable()) {
+            isOfflineMode = false
             webView.loadUrl(siakadUrl)
         } else {
+            isOfflineMode = true
             showNoInternetPage()
         }
     }
 
     /**
-     * 🔥 Setup Pull to Refresh
+     * 🔥 CEK KONEKSI INTERNET - LEBIH AKURAT
+     */
+    private fun isNetworkAvailable(): Boolean {
+        try {
+            val connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val network = connectivityManager.activeNetwork
+                val capabilities = connectivityManager.getNetworkCapabilities(network)
+                return capabilities != null && (
+                    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
+                    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+                ) && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            } else {
+                @Suppress("DEPRECATION")
+                val networkInfo = connectivityManager.activeNetworkInfo
+                return networkInfo != null && networkInfo.isConnected && networkInfo.isAvailable
+            }
+        } catch (e: Exception) {
+            // 🔥 Jika error, asumsikan internet tersedia (agar tidak selalu offline)
+            return true
+        }
+    }
+
+    /**
+     * 🔥 SETUP PULL TO REFRESH
      */
     private fun setupSwipeRefresh() {
         swipeRefreshLayout.setOnRefreshListener {
-            webView.reload()  // Refresh halaman
-            swipeRefreshLayout.isRefreshing = false  // Sembunyikan loading
+            // Cek internet saat refresh
+            if (isNetworkAvailable()) {
+                isOfflineMode = false
+                webView.reload()
+            } else {
+                isOfflineMode = true
+                showNoInternetPage()
+                Toast.makeText(this, "⚠️ Tidak ada koneksi internet", Toast.LENGTH_SHORT).show()
+            }
+            swipeRefreshLayout.isRefreshing = false
         }
-        
-        // Warna loading (opsional)
         swipeRefreshLayout.setColorSchemeResources(
             android.R.color.holo_blue_bright,
             android.R.color.holo_green_light,
@@ -66,33 +100,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Cek koneksi internet
-     */
-    private fun isNetworkAvailable(): Boolean {
-        try {
-            val connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                val network = connectivityManager.activeNetwork
-                val capabilities = connectivityManager.getNetworkCapabilities(network)
-                return capabilities != null && (
-                    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-                    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
-                    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                val networkInfo = connectivityManager.activeNetworkInfo
-                return networkInfo != null && networkInfo.isConnected
-            }
-        } catch (e: Exception) {
-            return false
-        }
-    }
-
-    /**
-     * Tampilkan halaman no internet
+     * 🔥 TAMPILKAN HALAMAN OFFLINE
      */
     private fun showNoInternetPage() {
+        isOfflineMode = true
         val noInternetHtml = """
             <html>
             <head>
@@ -136,21 +147,19 @@ class MainActivity : AppCompatActivity() {
                     <div class="icon">🌐</div>
                     <h1>Tidak Ada Koneksi Internet</h1>
                     <p>Periksa kembali koneksi internet Anda dan pastikan Anda terhubung ke jaringan.</p>
-                    <button onclick="location.reload()">Coba Lagi</button>
+                    <button onclick="window.location.reload()">Coba Lagi</button>
                 </div>
             </body>
             </html>
         """.trimIndent()
         
         webView.loadDataWithBaseURL(null, noInternetHtml, "text/html", "UTF-8", null)
-        Toast.makeText(this, "⚠️ Tidak ada koneksi internet", Toast.LENGTH_LONG).show()
     }
 
     /**
-     * 🔥 Setup WebView - Mode BEBAS (tanpa lock task, tanpa blokir screenshot)
+     * 🔥 SETUP WEBVIEW - MODE BEBAS
      */
     private fun setupWebView() {
-
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -159,30 +168,40 @@ class MainActivity : AppCompatActivity() {
             useWideViewPort = true
             loadWithOverviewMode = true
             cacheMode = WebSettings.LOAD_DEFAULT
-            setSupportZoom(true)  // 🔥 Boleh zoom
-            builtInZoomControls = true  // 🔥 Boleh zoom
+            setSupportZoom(true)
+            builtInZoomControls = true
             displayZoomControls = false
         }
 
         webView.webViewClient = object : WebViewClient() {
 
             override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
-
                 if (url == null) return false
-
-                // 🔒 hanya domain sekolah
-                if (!url.contains(allowedDomain)) {
+                
+                // 🔥 Jika tidak ada internet, tampilkan offline
+                if (!isNetworkAvailable()) {
+                    showNoInternetPage()
                     return true
                 }
-
+                
+                // 🔒 hanya domain sekolah
+                if (!url.contains(allowedDomain)) {
+                    Toast.makeText(this@MainActivity, "Akses ke domain lain tidak diizinkan", Toast.LENGTH_SHORT).show()
+                    return true
+                }
+                
                 view?.loadUrl(url)
                 return true
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                // 🔥 Sembunyikan loading
                 swipeRefreshLayout.isRefreshing = false
+                
+                // 🔥 Jika offline mode dan berhasil load, matikan offline mode
+                if (isOfflineMode && isNetworkAvailable()) {
+                    isOfflineMode = false
+                }
             }
 
             override fun onReceivedError(
@@ -192,27 +211,30 @@ class MainActivity : AppCompatActivity() {
                 failingUrl: String?
             ) {
                 super.onReceivedError(view, errorCode, description, failingUrl)
+                // 🔥 Hanya tampilkan offline jika benar-benar tidak ada koneksi
                 if (!isNetworkAvailable()) {
                     showNoInternetPage()
+                } else {
+                    // 🔥 Jika ada internet tapi error, tampilkan pesan error
+                    Toast.makeText(this@MainActivity, "⚠️ Gagal memuat halaman: $description", Toast.LENGTH_SHORT).show()
                 }
             }
         }
     }
 
     /**
-     * 🔥 Tombol Back untuk navigasi WebView (bisa balik halaman)
+     * 🔥 TOMBOL BACK - NAVIGASI WEBVIEW
      */
     override fun onBackPressed() {
         if (webView.canGoBack()) {
-            webView.goBack()  // 🔥 Kembali ke halaman sebelumnya
+            webView.goBack()
         } else {
-            // Jika sudah di halaman pertama, baru konfirmasi keluar
             showExitConfirmation()
         }
     }
 
     /**
-     * 🔥 Konfirmasi keluar (tanpa logout otomatis)
+     * 🔥 KONFIRMASI KELUAR
      */
     private fun showExitConfirmation() {
         AlertDialog.Builder(this)
@@ -226,11 +248,18 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    /**
+     * 🔥 CEK KONEKSI SAAT RESUME
+     */
     override fun onResume() {
         super.onResume()
         
-        // 🔥 Cek koneksi saat resume
-        if (!isNetworkAvailable()) {
+        // 🔥 Jika internet tersedia dan sedang offline, reload
+        if (isNetworkAvailable() && isOfflineMode) {
+            isOfflineMode = false
+            webView.loadUrl(siakadUrl)
+        } else if (!isNetworkAvailable() && !isOfflineMode) {
+            isOfflineMode = true
             showNoInternetPage()
         }
     }
