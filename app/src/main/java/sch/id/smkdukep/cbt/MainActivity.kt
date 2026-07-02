@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.webkit.CookieManager
+import android.webkit.CookieSyncManager
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -149,6 +150,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupWebView() {
+        // 🔥 AKTIFKAN COOKIE UNTUK SIMPAN LOGIN
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+        }
+        CookieManager.getInstance().setAcceptCookie(true)
+        
+        // 🔥 UNTUK ANDROID VERSI LAMA
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+            CookieSyncManager.createInstance(this)
+        }
+        
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -160,7 +172,13 @@ class MainActivity : AppCompatActivity() {
             setSupportZoom(true)
             builtInZoomControls = true
             displayZoomControls = false
-            textZoom = 90
+            
+            // 🔥 ZOOM 95%
+            textZoom = 95
+            
+            // 🔥 SIMPAN DATA FORM (username/password)
+            saveFormData = true
+            savePassword = true
         }
 
         webView.webViewClient = object : WebViewClient() {
@@ -168,13 +186,14 @@ class MainActivity : AppCompatActivity() {
             override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
                 if (url == null) return false
                 
-                // 🔥 CEK APAKAH URL LOGOUT - LANGSUNG KELUAR APLIKASI
                 if (url.contains("logout")) {
-                    // Bersihkan cookie dan cache
+                    // Hapus cookie saat logout
                     CookieManager.getInstance().removeAllCookies(null)
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+                        CookieSyncManager.getInstance().sync()
+                    }
                     webView.clearHistory()
                     webView.clearCache(true)
-                    // Langsung keluar aplikasi tanpa konfirmasi
                     finishAffinity()
                     return true
                 }
@@ -196,6 +215,11 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 swipeRefreshLayout.isRefreshing = false
+                
+                // 🔥 SIMPAN COOKIE SETELAH LOAD HALAMAN
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+                    CookieSyncManager.getInstance().sync()
+                }
                 
                 if (isOfflineMode && isNetworkAvailable()) {
                     isOfflineMode = false
