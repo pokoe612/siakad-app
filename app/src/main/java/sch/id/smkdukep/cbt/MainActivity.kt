@@ -2,8 +2,10 @@ package sch.id.smkdukep.siakad
 
 import android.app.AlertDialog
 import android.content.Context
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -149,14 +151,44 @@ class MainActivity : AppCompatActivity() {
         webView.loadDataWithBaseURL(null, noInternetHtml, "text/html", "UTF-8", null)
     }
 
+    /**
+     * 🔥 CEK APAKAH URL ADALAH WHATSAPP
+     */
+    private fun isWhatsAppUrl(url: String): Boolean {
+        return url.startsWith("https://wa.me") ||
+               url.startsWith("https://api.whatsapp.com") ||
+               url.startsWith("whatsapp://") ||
+               url.contains("wa.me") ||
+               url.contains("api.whatsapp.com")
+    }
+
+    /**
+     * 🔥 BUKA LINK WHATSAPP DI APLIKASI WA
+     */
+    private fun openWhatsApp(url: String) {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            // Cek apakah ada aplikasi WhatsApp yang terinstall
+            if (intent.resolveActivity(packageManager) != null) {
+                startActivity(intent)
+            } else {
+                // Jika WhatsApp tidak terinstall, buka di browser
+                Toast.makeText(this, "WhatsApp tidak terinstall, buka di browser", Toast.LENGTH_SHORT).show()
+                val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                startActivity(browserIntent)
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, "Gagal membuka WhatsApp", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun setupWebView() {
-        // 🔥 AKTIFKAN COOKIE UNTUK SIMPAN LOGIN
+        // Aktifkan Cookie
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
         }
         CookieManager.getInstance().setAcceptCookie(true)
         
-        // 🔥 UNTUK ANDROID VERSI LAMA
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
             CookieSyncManager.createInstance(this)
         }
@@ -172,11 +204,7 @@ class MainActivity : AppCompatActivity() {
             setSupportZoom(true)
             builtInZoomControls = true
             displayZoomControls = false
-            
-            // 🔥 ZOOM 95%
             textZoom = 95
-            
-            // 🔥 SIMPAN DATA FORM (username/password)
             saveFormData = true
             savePassword = true
         }
@@ -186,8 +214,8 @@ class MainActivity : AppCompatActivity() {
             override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
                 if (url == null) return false
                 
+                // 🔥 CEK LOGOUT
                 if (url.contains("logout")) {
-                    // Hapus cookie saat logout
                     CookieManager.getInstance().removeAllCookies(null)
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
                         CookieSyncManager.getInstance().sync()
@@ -198,11 +226,19 @@ class MainActivity : AppCompatActivity() {
                     return true
                 }
                 
+                // 🔥 CEK WHATSAPP - BUKA DI APLIKASI WA
+                if (isWhatsAppUrl(url)) {
+                    openWhatsApp(url)
+                    return true
+                }
+                
+                // 🔥 CEK INTERNET
                 if (!isNetworkAvailable()) {
                     showNoInternetPage()
                     return true
                 }
                 
+                // 🔥 BLOKIR DOMAIN LAIN (kecuali WhatsApp sudah diatasi)
                 if (!url.contains(allowedDomain)) {
                     Toast.makeText(this@MainActivity, "Akses ke domain lain tidak diizinkan", Toast.LENGTH_SHORT).show()
                     return true
@@ -216,7 +252,6 @@ class MainActivity : AppCompatActivity() {
                 super.onPageFinished(view, url)
                 swipeRefreshLayout.isRefreshing = false
                 
-                // 🔥 SIMPAN COOKIE SETELAH LOAD HALAMAN
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
                     CookieSyncManager.getInstance().sync()
                 }
